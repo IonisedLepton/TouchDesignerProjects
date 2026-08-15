@@ -9,3 +9,9 @@
 * More than the noise, and the shape and whatever - I think what's working the most is the idea of shapeless-shapes strobing. The fact that i'm using a Ramp TOP to vignette so that the edges of each shape, and edges against the screen-size is never visible. This is looking very natural and cool
 
 * And as a result, as I'm messing around more with it, i'm finding that everything is looking good. The blurring was the magic, and with that, all forms - striations, lfo panels, noise panels etc - are looking good
+
+## August 15, 2026
+
+* I would like to create random shapes being sunlight strobed
+
+* And wanna explore this idea of holding a single shape, and then morphing that slowly, or strobing fast or something.
