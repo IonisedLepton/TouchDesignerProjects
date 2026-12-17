@@ -15,3 +15,11 @@
 * I would like to create random shapes being sunlight strobed
 
 * And wanna explore this idea of holding a single shape, and then morphing that slowly, or strobing fast or something.
+
+## September 09, 2026
+
+* streaks. a thin streak of red strip projected onto a table, or on my face, that slowly widens
+	- can be animated like a glitch - one edge to the other
+	- multiple streaks
+	- streaks looking like they are sunlight rays passing throw a crack in the window
+	- maybe subtle color texture on the streaks

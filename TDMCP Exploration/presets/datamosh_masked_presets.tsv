@@ -1,0 +1,5 @@
+key	name	Iframe	Refresh	Blockrefresh	Rate	Seed	Speed	Blocksize	Flowspread	Displace	Threshold	Drift1	Drift2	Residual	Decay	Blobloop	Blobcenter1	Blobcenter2	Blobgrowth	Blobstart	Blobmax	Blobwobble	Blobscale	Blobdetail	Blobwobblespeed	Blobsoft	Edgemode	Edgewidth	Maskinvert	Masksnap	Blobmode	Blobsize
+1	my look (rebuilt)	0	0.01	0	8	65.1	0.77	1	4	1	0.3	0	-2	0.5	0.005	1	0.5	0	0	0.051	0.8	0.43	2	0	0.04	0	dissolve	0.234	0	0	fixed	0.416
+2	classic crumble	0	0.01	0	8	65.1	0.77	1	4	1	0.3	0	-2	0.5	0.005	1	0.5	0	0	0.051	0.8	0.43	2	0	0.04	0	dissolve	0.234	1	0	fixed	0.416
+3	liquid falloff	0	0.02	0	8	65.1	0.77	4	6	2.5	0	0	0	0.4	0	1	0.5	0	0	0.051	0.8	0.6	2	0	0.04	0	falloff	0.35	0	0		
+4	rewind tear	0	0	0.005	8	65.1	0.77	32	4	-3	0.3	0	0	1	0	1	0.5	0	0	0.051	0.8	0.43	2	0	0.04	0	dissolvefalloff	0.15	0	0		

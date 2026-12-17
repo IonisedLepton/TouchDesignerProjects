@@ -1,0 +1,115 @@
+key	name	op	par	value
+2	classic crumble	./datamosh	Iframe	1
+2	classic crumble	./datamosh	Refresh	0.01
+2	classic crumble	./datamosh	Blockrefresh	0
+2	classic crumble	./datamosh	Rate	7.6
+2	classic crumble	./datamosh	Seed	0
+2	classic crumble	./datamosh	Speed	0.66
+2	classic crumble	./datamosh	Blocksize	16
+2	classic crumble	./datamosh	Flowspread	4
+2	classic crumble	./datamosh	Displace	8
+2	classic crumble	./datamosh	Threshold	3.7
+2	classic crumble	./datamosh	Drift1	0
+2	classic crumble	./datamosh	Drift2	-2
+2	classic crumble	./datamosh	Residual	2
+2	classic crumble	./datamosh	Decay	0.024
+3	liquid falloff	./datamosh	Iframe	0
+3	liquid falloff	./datamosh	Refresh	0.01
+3	liquid falloff	./datamosh	Blockrefresh	0
+3	liquid falloff	./datamosh	Rate	7.6
+3	liquid falloff	./datamosh	Seed	0
+3	liquid falloff	./datamosh	Speed	0.66
+3	liquid falloff	./datamosh	Blocksize	1
+3	liquid falloff	./datamosh	Flowspread	9.4
+3	liquid falloff	./datamosh	Displace	8
+3	liquid falloff	./datamosh	Threshold	2
+3	liquid falloff	./datamosh	Drift1	0
+3	liquid falloff	./datamosh	Drift2	-2
+3	liquid falloff	./datamosh	Residual	2
+3	liquid falloff	./datamosh	Decay	0.024
+4	rewind tear	./datamosh	Iframe	0
+4	rewind tear	./datamosh	Refresh	0.01
+4	rewind tear	./datamosh	Blockrefresh	0
+4	rewind tear	./datamosh	Rate	7.6
+4	rewind tear	./datamosh	Seed	100
+4	rewind tear	./datamosh	Speed	0.66
+4	rewind tear	./datamosh	Blocksize	89.4
+4	rewind tear	./datamosh	Flowspread	9.4
+4	rewind tear	./datamosh	Displace	8
+4	rewind tear	./datamosh	Threshold	2
+4	rewind tear	./datamosh	Drift1	0
+4	rewind tear	./datamosh	Drift2	-2
+4	rewind tear	./datamosh	Residual	2
+4	rewind tear	./datamosh	Decay	0.024
+1	my look (rebuilt)	./datamosh	Iframe	0
+1	my look (rebuilt)	./datamosh	Refresh	0.01
+1	my look (rebuilt)	./datamosh	Blockrefresh	0
+1	my look (rebuilt)	./datamosh	Rate	8
+1	my look (rebuilt)	./datamosh	Seed	0
+1	my look (rebuilt)	./datamosh	Speed	0.66
+1	my look (rebuilt)	./datamosh	Blocksize	16
+1	my look (rebuilt)	./datamosh	Flowspread	4
+1	my look (rebuilt)	./datamosh	Displace	1
+1	my look (rebuilt)	./datamosh	Threshold	0.3
+1	my look (rebuilt)	./datamosh	Drift1	0
+1	my look (rebuilt)	./datamosh	Drift2	-2
+1	my look (rebuilt)	./datamosh	Residual	0.5
+1	my look (rebuilt)	./datamosh	Decay	0.005
+5	preset 5	./datamosh	Iframe	0
+5	preset 5	./datamosh	Refresh	0
+5	preset 5	./datamosh	Blockrefresh	0.05
+5	preset 5	./datamosh	Rate	7.6
+5	preset 5	./datamosh	Seed	100
+5	preset 5	./datamosh	Speed	0.85
+5	preset 5	./datamosh	Blocksize	128
+5	preset 5	./datamosh	Flowspread	1.2
+5	preset 5	./datamosh	Displace	8
+5	preset 5	./datamosh	Threshold	0.85
+5	preset 5	./datamosh	Drift1	2
+5	preset 5	./datamosh	Drift2	-2
+5	preset 5	./datamosh	Residual	2
+5	preset 5	./datamosh	Decay	0.024
+6	preset 6	./datamosh	Iframe	0
+6	preset 6	./datamosh	Refresh	0
+6	preset 6	./datamosh	Blockrefresh	0.0199
+6	preset 6	./datamosh	Rate	3.7
+6	preset 6	./datamosh	Seed	21.9
+6	preset 6	./datamosh	Speed	0
+6	preset 6	./datamosh	Blocksize	102.6
+6	preset 6	./datamosh	Flowspread	1
+6	preset 6	./datamosh	Displace	8
+6	preset 6	./datamosh	Threshold	2.69
+6	preset 6	./datamosh	Drift1	-4
+6	preset 6	./datamosh	Drift2	8
+6	preset 6	./datamosh	Residual	0.66
+6	preset 6	./datamosh	Decay	0.0267
+[	preset [	./slicesmear	Amount	0.05
+[	preset [	./slicesmear	Bandmin	6
+[	preset [	./slicesmear	Bandmax	40
+[	preset [	./slicesmear	Shift	120
+[	preset [	./slicesmear	Stretch	11
+[	preset [	./slicesmear	Flatten	0.7
+[	preset [	./slicesmear	Block	8
+[	preset [	./slicesmear	Rate	6
+[	preset [	./slicesmear	Seed	0
+[	preset [	./slicesmear	Mix	1
+]	preset ]	./slicesmear	Amount	1
+]	preset ]	./slicesmear	Bandmin	6
+]	preset ]	./slicesmear	Bandmax	111
+]	preset ]	./slicesmear	Shift	5
+]	preset ]	./slicesmear	Stretch	2.5
+]	preset ]	./slicesmear	Flatten	0.2
+]	preset ]	./slicesmear	Block	71.2
+]	preset ]	./slicesmear	Rate	6
+]	preset ]	./slicesmear	Seed	0
+]	preset ]	./slicesmear	Mix	0.9
+\	preset \	./slicesmear	Amount	1
+\	preset \	./slicesmear	Bandmin	6
+\	preset \	./slicesmear	Bandmax	50
+\	preset \	./slicesmear	Shift	5
+\	preset \	./slicesmear	Stretch	1.03
+\	preset \	./slicesmear	Flatten	0.6
+\	preset \	./slicesmear	Block	293.3
+\	preset \	./slicesmear	Rate	16
+\	preset \	./slicesmear	Seed	0
+\	preset \	./slicesmear	Mix	1
