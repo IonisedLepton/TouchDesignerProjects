@@ -30,12 +30,12 @@ key	name	op	par	value
 '	preset '	./slicesmear	Seed	0
 '	preset '	./slicesmear	Mix	0
 \	preset \	./slicesmear	Amount	0.6
-\	preset \	./slicesmear	Bandmin	6
+\	preset \	./slicesmear	Bandmin	31
 \	preset \	./slicesmear	Bandmax	51
-\	preset \	./slicesmear	Shift	16
-\	preset \	./slicesmear	Stretch	1.03
-\	preset \	./slicesmear	Flatten	0.6
+\	preset \	./slicesmear	Shift	120
+\	preset \	./slicesmear	Stretch	4.03
+\	preset \	./slicesmear	Flatten	0
 \	preset \	./slicesmear	Block	110
-\	preset \	./slicesmear	Rate	14
+\	preset \	./slicesmear	Rate	7
 \	preset \	./slicesmear	Seed	0
 \	preset \	./slicesmear	Mix	1

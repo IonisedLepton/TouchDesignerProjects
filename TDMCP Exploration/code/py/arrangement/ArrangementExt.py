@@ -32,13 +32,45 @@ CURVES = ('linear', 'smooth', 'hold')
 TRACK_COLORS = ['#e8754a', '#4ab3e8', '#8de84a', '#e84a9b', '#e8d84a', '#9b4ae8', '#4ae8c6', '#e84a4a']
 
 
+class _Tracked:
+	"""A table DAT that counts writes made through it (owner._ver), so caches of the parsed
+	tables can tell they are stale without re-reading the whole table every time."""
+	MUTATORS = ('appendRow', 'appendRows', 'insertRow', 'deleteRow', 'deleteRows', 'appendCol',
+				'insertCol', 'deleteCol', 'deleteCols', 'clear', 'setSize', 'replaceRow', 'replaceCol')
+
+	def __init__(self, dat, owner):
+		object.__setattr__(self, '_dat', dat)
+		object.__setattr__(self, '_owner', owner)
+
+	def __getattr__(self, name):
+		a = getattr(self._dat, name)
+		if name in _Tracked.MUTATORS:
+			def wrapped(*args, **kw):
+				self._owner._ver += 1
+				return a(*args, **kw)
+			return wrapped
+		return a
+
+	def __setattr__(self, name, value):           # e.g. .text = ...
+		self._owner._ver += 1
+		setattr(self._dat, name, value)
+
+	def __getitem__(self, key):
+		return self._dat[key]
+
+	def __setitem__(self, key, value):
+		self._owner._ver += 1
+		self._dat[key] = value
+
+
 class ArrangementExt:
 
 	def __init__(self, ownerComp):
 		self.ownerComp = ownerComp
-		self.tracks = ownerComp.op('table_tracks')
-		self.lanes = ownerComp.op('table_lanes')
-		self.points = ownerComp.op('table_points')
+		self._ver = 0
+		self.tracks = _Tracked(ownerComp.op('table_tracks'), self)
+		self.lanes = _Tracked(ownerComp.op('table_lanes'), self)
+		self.points = _Tracked(ownerComp.op('table_points'), self)
 		self._ensureTables()
 
 	# ================================================================== helpers
@@ -204,13 +236,44 @@ class ArrangementExt:
 
 	def Points(self, lane):
 		"""Sorted list of (beat, value, curve) for a lane."""
-		pts = []
-		for r in range(1, self.points.numRows):
-			if self.points[r, 'lane'].val == lane:
-				pts.append((float(self.points[r, 'beat'].val), float(self.points[r, 'value'].val),
-							self.points[r, 'curve'].val or 'linear'))
-		pts.sort(key=lambda p: p[0])
-		return pts
+		return list(self._pointsByLane().get(lane, ()))
+
+	def _tablesKey(self):
+		"""Changes whenever the tracks / lanes / points tables change. Writes made by this extension
+		bump _ver; the tables' text is compared at most once per frame, which also catches hand edits."""
+		f = absTime.frame
+		k = getattr(self, '_tk', None)
+		if k is not None and k[0] == f and k[1] == self._ver:
+			return k[2]
+		texts = (self.tracks.text, self.lanes.text, self.points.text)
+		if k is not None and k[3] == texts:
+			key = k[2]                                # nothing actually changed
+		else:
+			key = (k[2] + 1) if k is not None else 0
+		self._tk = (f, self._ver, key, texts)
+		return key
+
+	def _pointsByLane(self):
+		"""All points grouped per lane, parsed in one pass and cached until the table's text changes
+		(the view asks for every lane's points several times per redraw)."""
+		t = self.points
+		key = self._tablesKey()
+		cache = getattr(self, '_ptsCache', None)
+		if cache is not None and cache[0] == key:
+			return cache[1]
+		out = {}
+		if t.numRows > 1:
+			hdr = [cell.val for cell in t.row(0)]
+			iL, iB, iV, iC = (hdr.index(n) for n in ('lane', 'beat', 'value', 'curve'))
+			for line in self._tk[3][2].splitlines()[1:]:
+				if not line:
+					continue
+				f = line.split('\t')
+				out.setdefault(f[iL], []).append((float(f[iB]), float(f[iV]), f[iC] or 'linear'))
+			for v in out.values():
+				v.sort(key=lambda p: p[0])
+		self._ptsCache = (key, out)
+		return out
 
 	def AddPoint(self, lane, time, value, curve='linear', beats=False):
 		"""Add (or replace) a point. time is in the current Timebase units unless beats=True."""
@@ -246,9 +309,7 @@ class ArrangementExt:
 
 	def LengthBeats(self):
 		"""How far the baked curves reach: last point / loop end, plus a bar of headroom."""
-		last = 0.0
-		for r in range(1, self.points.numRows):
-			last = max(last, float(self.points[r, 'beat'].val))
+		last = max([pts[-1][0] for pts in self._pointsByLane().values() if pts] + [0.0])
 		last = max(last, self.LoopBeats()[1])
 		return max(16.0, math.ceil(last) + self.Signature)
 
@@ -272,24 +333,26 @@ class ArrangementExt:
 
 	@staticmethod
 	def _bakeLane(pts, t):
-		"""Vectorised _evaluate over all sample times t (same result, one numpy op per segment)."""
+		"""Vectorised _evaluate over all sample times t: one searchsorted for every sample, no loop."""
 		import numpy as np
-		vals = np.full(len(t), pts[0][1], dtype=np.float64)      # before the first point: its value
-		for i in range(len(pts) - 1):
-			b0, v0, curve = pts[i]
-			b1, v1, _ = pts[i + 1]
-			i0, i1 = np.searchsorted(t, (b0, b1), side='left')
-			if i1 <= i0:
-				continue
-			if curve == 'hold' or b1 <= b0:
-				vals[i0:i1] = v0
-				continue
-			f = (t[i0:i1] - b0) / (b1 - b0)
-			if curve == 'smooth':
-				f = f * f * (3.0 - 2.0 * f)
-			vals[i0:i1] = v0 + (v1 - v0) * f
-		last = pts[-1]
-		vals[np.searchsorted(t, last[0], side='left'):] = last[1]  # from the last point on: its value
+		B = np.array([p[0] for p in pts], dtype=np.float64)
+		V = np.array([p[1] for p in pts], dtype=np.float64)
+		K = np.array([2 if p[2] == 'hold' else 1 if p[2] == 'smooth' else 0 for p in pts], dtype=np.int8)
+		n = len(pts)
+		seg = np.searchsorted(B, t, side='right') - 1            # point at or before each sample
+		vals = np.empty(len(t), dtype=np.float64)
+		before, after = seg < 0, seg >= n - 1
+		vals[before] = V[0]                                       # before the first point: its value
+		vals[after] = V[-1]                                       # from the last point on: its value
+		m = ~(before | after)
+		if m.any():
+			s_ = seg[m]
+			b0, b1, v0, v1, k = B[s_], B[s_ + 1], V[s_], V[s_ + 1], K[s_]
+			span = b1 - b0
+			f = np.where(span > 0, (t[m] - b0) / np.where(span > 0, span, 1.0), 0.0)
+			f = np.where(k == 1, f * f * (3.0 - 2.0 * f), f)
+			f = np.where(k == 2, 0.0, f)
+			vals[m] = v0 + (v1 - v0) * f
 		return vals.astype(np.float32)
 
 	def Bake(self, scriptOp):
@@ -300,15 +363,22 @@ class ArrangementExt:
 		n = int(length * RES) + 1
 		scriptOp.numSamples = n
 		t = None
+		cache = getattr(self, '_bakeCache', None)
+		if cache is None:
+			cache = self._bakeCache = {}
 		for l in self.Lanes():
 			pts = self.Points(l['lane'])
 			if not pts:
 				continue
 			ch = scriptOp.appendChan(l['lane'])
-			if t is None:
-				import numpy as np
-				t = np.arange(n, dtype=np.float64) / RES
-			ch.copyNumpyArray(self._bakeLane(pts, t))
+			key = (n, tuple(pts))
+			hit = cache.get(l['lane'])
+			if hit is None or hit[0] != key:                     # only re-bake lanes whose points changed
+				if t is None:
+					import numpy as np
+					t = np.arange(n, dtype=np.float64) / RES
+				hit = cache[l['lane']] = (key, self._bakeLane(pts, t))
+			ch.copyNumpyArray(hit[1])
 		if not scriptOp.chans():
 			scriptOp.appendChan('none')
 
@@ -425,10 +495,26 @@ class ArrangementExt:
 		return max(v.width, 200), max(v.height, 120)
 
 	def Rows(self):
-		"""Visible row layout, top to bottom: dicts with y0/y1 (px from top), type, names, colours."""
+		"""Visible row layout, top to bottom: dicts with y0/y1 (px from top), type, names, colours.
+		Cached until the tables, scroll, lane height, waveform row or baked channels change."""
+		c = self.ownerComp
+		key = (self._tablesKey(),
+			   c.par.Laneheight.eval(), self.Top, tuple(ch.name for ch in c.op('script_bake').chans()))
+		cache = getattr(self, '_rowsCache', None)
+		if cache is None or cache[0] != key:
+			cache = self._rowsCache = (key, self._buildRows(), {})
+		base, shifted = cache[1], cache[2]
+		sy = c.par.Scrolly.eval()
+		if sy not in shifted:                     # scrolling only moves rows: shift copies of the cached ones
+			shifted.clear()
+			shifted[sy] = [dict(r, y0=r['y0'] - sy, y1=r['y1'] - sy) for r in base]
+		return shifted[sy]
+
+	def _buildRows(self):
+		"""Rows at scroll 0 (Rows() applies the scroll)."""
 		c = self.ownerComp
 		laneH = max(int(c.par.Laneheight.eval()), 24)
-		y = self.Top - c.par.Scrolly.eval()
+		y = self.Top
 		chans = [ch.name for ch in c.op('script_bake').chans()]
 		rows = []
 		for r in range(1, self.tracks.numRows):
@@ -578,9 +664,12 @@ class ArrangementExt:
 		c = self.ownerComp
 		if c.op('view') is None:
 			return
-		c.op('view/script_layout').cook(force=True)
+		rows = self.Rows()
+		if rows is not getattr(self, '_layoutRows', None):      # rows unchanged (e.g. a sideways pan): keep the texture
+			c.op('view/script_layout').cook(force=True)
+			self._layoutRows = rows
 		g = c.op('view/glsl_view')
-		sel = self._selUniform(self.Rows())
+		sel = self._selUniform(rows)
 		wave = self._waveUniform()
 		for i in range(g.par.vec.sequence.numBlocks):
 			name = getattr(g.par, 'vec%dname' % i).eval()
@@ -1383,11 +1472,26 @@ class ArrangementExt:
 			if tidy and tidy[-1][2] == 'hold' and abs(tidy[-1][1] - v) < 1e-9:
 				continue
 			tidy.append((bt, v, c))
-		for r in reversed(range(1, self.points.numRows)):
-			if self.points[r, 'lane'].val == lane:
-				self.points.deleteRow(r)
-		for bt, v, c in tidy:
-			self.points.appendRow([lane, '{:.6g}'.format(bt), '{:.6g}'.format(v), c])
+		fmt = [(lane, '{:.6g}'.format(bt), '{:.6g}'.format(v), c) for bt, v, c in tidy]
+		if [(lane, '{:.6g}'.format(bt), '{:.6g}'.format(v), c) for bt, v, c in self.Points(lane)] == fmt:
+			return                                                # nothing changed (e.g. painting an already-on cell)
+		d = self.points._dat
+		col = [cell.val for cell in d.col('lane')]
+		for r in reversed(range(1, len(col))):
+			if col[r] == lane:
+				d.deleteRow(r)
+		self._ver += 1
+		self.points.appendRows([list(row) for row in fmt])
+		# patch the parsed cache with what was just written instead of re-parsing the whole table
+		cache, tk = getattr(self, '_ptsCache', None), getattr(self, '_tk', None)
+		if cache is not None and tk is not None and cache[0] == tk[2]:
+			parsed = dict(cache[1])
+			parsed[lane] = sorted((float(b), float(v), c or 'linear') for _, b, v, c in fmt)
+			if not parsed[lane]:
+				del parsed[lane]
+			key = tk[2] + 1
+			self._tk = (absTime.frame, self._ver, key, (self.tracks.text, self.lanes.text, self.points.text))
+			self._ptsCache = (key, parsed)
 
 	def SetCells(self, lane, first, last, on):
 		"""Set grid cells first..last (inclusive) on or off. With a gate below 100% every cell
@@ -1396,10 +1500,12 @@ class ArrangementExt:
 		if not on or gate >= 0.999:
 			self.SetStepRange(lane, first * step, (last + 1) * step, on)
 			return
-		for k in range(first, last + 1):
+		pts = self.Points(lane)
+		for k in range(first, last + 1):                      # edit in memory, write the table once
 			a = k * step
-			self.SetStepRange(lane, a, a + gate * step, True, commit=False)
-			self.SetStepRange(lane, a + gate * step, a + step, False, commit=False)
+			pts = self._stepRange(pts, a, a + gate * step, True)
+			pts = self._stepRange(pts, a + gate * step, a + step, False)
+		self._writeLane(lane, pts)
 		self._changed()
 
 	def SetStepRange(self, lane, a, b, on, commit=True):
@@ -1407,8 +1513,16 @@ class ArrangementExt:
 		a, b = round(max(0.0, a), 6), round(max(0.0, b), 6)
 		if b <= a:
 			return
+		self._writeLane(lane, self._stepRange(self.Points(lane), a, b, on))
+		if commit:
+			self._changed()
+
+	def _stepRange(self, pts, a, b, on):
+		"""SetStepRange on a point list in memory: returns the new list."""
+		a, b = round(max(0.0, a), 6), round(max(0.0, b), 6)
+		if b <= a:
+			return pts
 		eps = 1e-6
-		pts = self.Points(lane)
 		if not pts or pts[0][0] > eps:
 			pts = [(0.0, self._evaluate(pts, 0.0) if pts and pts[0][0] <= eps else 0.0, 'hold')] + pts
 		after = self._evaluate(pts, b)                          # what the lane does from b onwards
@@ -1424,9 +1538,7 @@ class ArrangementExt:
 			if tidy and tidy[-1][2] == 'hold' and abs(tidy[-1][1] - v) < 1e-9:
 				continue
 			tidy.append((bt, v, c))
-		self._writeLane(lane, tidy)
-		if commit:
-			self._changed()
+		return tidy
 
 	# ---------------------------------------------------------------- waveform row
 	#
