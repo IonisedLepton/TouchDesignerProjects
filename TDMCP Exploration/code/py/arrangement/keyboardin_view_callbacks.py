@@ -1,5 +1,5 @@
 # Keys while the timeline view has focus.
-#   Space            play / stop
+#   Space            play from the start marker / stop      Shift+Space  continue from where it stopped
 #   Esc              leave fullscreen
 #   F                fit everything in view
 #   S                snap on / off
@@ -30,8 +30,7 @@ def onKey(dat, keyInfo):
 	elif ctrl or keyInfo.alt:
 		return
 	elif code == 'Space':
-		arr.par.Play = not arr.par.Play.eval()
-		arr.Refresh()
+		ext.TogglePlay(resume=keyInfo.shift)
 	elif code == 'Escape':
 		if arr.op('window_view').isOpen:
 			arr.ToggleFullscreen()

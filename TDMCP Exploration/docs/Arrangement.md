@@ -54,7 +54,7 @@ The view follows the pane or window size and renders at your monitor's DPI scale
 
 | Button | Action |
 |---|---|
-| **PLAY / STOP** | Toggles playback. |
+| **PLAY / STOP** | Same as Space: plays from the start marker, or stops. |
 | **\|<** | Rewind: goes to the loop start if looping, otherwise to 0. |
 | **LOOP** | Toggles looping. |
 | **BEATS \| SECONDS** | Two-segment timebase switch. The lit (orange) segment is the current mode; click the other one to switch. |
@@ -80,13 +80,42 @@ The view follows the pane or window size and renders at your monitor's DPI scale
 | Click | **STEPS / CURVE** badge (name column) | Switches the lane between step view and curve view. |
 | Click | Lane name | Selects the lane. |
 | Click | Track header | Selects the track. |
-| Click / drag | Ruler | Scrubs the playhead. |
+| Click / drag | Ruler or waveform row | Scrubs the playhead. |
+| Ctrl + drag | Waveform row | Slides the audio (Audio Offset). Add Shift for fine moves. |
 | Alt + drag | Plot | Pans the timeline. |
 | Wheel | Plot | Zooms around the mouse. |
 | Shift + wheel | Plot | Pans left and right. |
 | Wheel | Name column | Scrolls the lanes up and down. |
 
 > **Trackpad note:** TouchDesigner receives no horizontal scroll events, so sideways two-finger swipes do nothing. Use **Alt+drag** or **Shift+wheel** to pan instead.
+
+### Start marker (Ableton style)
+
+Play always starts from the **start marker**: the last place you put the playhead, by clicking or dragging on the ruler or waveform row, with **|<**, or with `Locate()`. Stop and press Space again and you're back at the same spot, which is handy for repeating a section. **Shift+Space** continues from where it stopped instead.
+
+The marker is kept in the component's storage, so it survives extension reloads and saving.
+
+### Waveform row
+
+Set **Waveform Audio** (View page) to an Audio File In CHOP, and its file is drawn as a waveform row pinned under the ruler. It stays visible while you scroll the lanes, so you can line steps up with drum hits.
+
+- **Drawing:** peaks are drawn as a grey outline, with a brighter loudness (RMS) core so transients stand out. Levels are normalised to the file's loudest peak. The grid and playhead run through the row.
+- **Scrubbing:** click or drag in the row to scrub, like the ruler.
+- **Formats:** **WAV and AIFF**, any bit depth (including 32-bit float), any channel count and any sample rate. The file is read whole by a File In CHOP. MP3 and other compressed formats show no waveform.
+- **Tempo:** the song's tempo is assumed to match TouchDesigner's BPM. An offset can't fix a tempo mismatch: the hits drift off the grid lines further into the song.
+- **Audio Offset (ms):** where the audio starts relative to beat 0. Positive means the audio starts later, with silence until then; negative means playback starts that far into the file. The waveform row is drawn shifted by the offset, and its label shows it when it isn't 0.
+- **Ctrl+drag in the waveform row** slides the audio against the grid; the waveform follows the mouse. Hold Shift as well for fine moves (1/4 speed). Line a kick up with a beat line by eye.
+
+**Syncing an Audio File In CHOP:** set its Play mode to *Specify Index*, Index Unit to *Seconds*, then:
+
+| Audio File In parameter | Expression |
+|---|---|
+| Index | `op('arrangement').AudioSeconds()` |
+| Play | `op('arrangement').AudioPlaying()` |
+
+`AudioSeconds()` is the playhead time minus the offset, never below 0. `AudioPlaying()` is true while the Arrangement plays and the playhead is past the audio's start, so a paused or not-yet-started song stays silent instead of clicking.
+- **Detail:** up to 128 slices per beat, capped at 16,384 slices in total, so longer songs get coarser detail when zoomed far in.
+- **Show Waveform** hides the row.
 
 ### Grid
 
@@ -131,7 +160,8 @@ Step lanes work like a drum sequencer or piano roll for on/off parameters. Each 
 
 | Key | Action |
 |---|---|
-| Space | Play / stop |
+| Space | Stopped: play from the **start marker**. Playing: stop (the playhead stays where it stopped). |
+| Shift + Space | Continue from where playback stopped. |
 | Ctrl+Z | Undo (up to 50 steps) |
 | Ctrl+Shift+Z / Ctrl+Y | Redo |
 | Delete / Backspace | Deletes the selected point. If no point is selected, deletes the selected lane, otherwise the selected track. |
@@ -200,6 +230,9 @@ Use these to add lanes without the view: set **Track**, **Operator** and **Param
 | Fullscreen | Pulse |
 | Snap to Grid | Toggle |
 | Grid (beats mode) | Auto, 8 / 4 / 2 / 1 Bars, 1/2, 1/4, 1/8, 1/16 or 1/32 |
+| Waveform Audio | An Audio File In CHOP whose WAV or AIFF file is drawn as the waveform row |
+| Show Waveform | Toggle |
+| Audio Offset (ms) | Where the audio starts relative to beat 0. Ctrl+drag in the waveform row to set it by eye. |
 
 ---
 
@@ -224,6 +257,9 @@ a.RemoveLane(lane)
 a.RemoveTrack('Mosh')
 
 a.Play(); a.Stop(); a.Rewind(); a.Locate(8)
+a.TogglePlay()              # like Space: from the start marker, or stop
+a.TogglePlay(resume=True)   # like Shift+Space
+a.StartMarker()             # beats
 a.Tracks(); a.Lanes('Mosh'); a.Points(lane)
 a.ReleaseAll()
 
@@ -260,6 +296,7 @@ When a lane is created, its min/max range defaults to the parameter's normalised
 | `ArrangementExt` | The extension (all the logic) |
 | `table_tracks`, `table_lanes`, `table_points` | The data |
 | `script_bake` (+ `_callbacks`) | Bakes the curves into channels, one per lane |
+| `filein_wave` | Reads the Waveform Audio file whole. Its file is set by the `WaveFile()` expression. |
 | `constant_rate` → `speed_playhead` → `null_playhead` | The playhead, in beats |
 | `lookup_values` → `null_values` | Lane values at the playhead. Bound parameters reference these channels. |
 | `parexec_ui` | Turns custom-parameter changes into extension calls |
@@ -272,6 +309,7 @@ When a lane is created, its min/max range defaults to the parameter's normalised
 | Operator | Role |
 |---|---|
 | `script_layout` | Writes a row-layout texture (rgba32float): bands, ranges, colours |
+| `script_wave` (+ `_callbacks`) | Peak and RMS per time slice, as a one-row rgba32float texture (input 2 of `glsl_view`). Cooks only when the file changes. |
 | `chopto_curves` | The baked curves as a texture |
 | `glsl_view` (+ `_pixel`, `_info`) | Draws everything except text. Rendered at window size × DPI scale. |
 | `table_text` → `text_labels` | Bright labels: buttons, track and lane names |
@@ -289,6 +327,7 @@ code/py/arrangement/
   parexec_ui.py                  custom-parameter handler
   script_bake_callbacks.py       curve baking
   script_layout_callbacks.py     layout texture
+  script_wave_callbacks.py       waveform texture
   panelexec_view.py              mouse
   keyboardin_view_callbacks.py   keyboard
   chopexec_resize.py             resize → Refresh

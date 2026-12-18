@@ -1,6 +1,6 @@
 # Arrangement UI parameters -> extension calls.
 
-REDRAW = ('Viewstart', 'Viewlength', 'Laneheight', 'Scrolly', 'Play', 'Loop', 'Loopstart', 'Loopend', 'Grid')
+REDRAW = ('Viewstart', 'Viewlength', 'Laneheight', 'Scrolly', 'Play', 'Loop', 'Loopstart', 'Loopend', 'Grid', 'Showwave', 'Waveaudio', 'Audiooffset')
 
 def onValueChange(par, prev):
 	comp = par.owner

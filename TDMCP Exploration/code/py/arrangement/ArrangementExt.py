@@ -369,8 +369,10 @@ class ArrangementExt:
 		self.ownerComp.par.Play = False
 
 	def Locate(self, time, beats=False):
-		"""Jump the playhead (current Timebase units unless beats=True)."""
+		"""Jump the playhead (current Timebase units unless beats=True). Also moves the start
+		marker: the next play (Space / PLAY) starts here."""
 		b = max(0.0, float(time) if beats else self.ToBeats(time))
+		self.ownerComp.store('startMarker', b)
 		sp = self.ownerComp.op('speed_playhead')
 		sp.par.resetvalue = b
 		sp.par.resetpulse.pulse()
@@ -426,7 +428,7 @@ class ArrangementExt:
 		"""Visible row layout, top to bottom: dicts with y0/y1 (px from top), type, names, colours."""
 		c = self.ownerComp
 		laneH = max(int(c.par.Laneheight.eval()), 24)
-		y = self.HEADER + self.RULER - c.par.Scrolly.eval()
+		y = self.Top - c.par.Scrolly.eval()
 		chans = [ch.name for ch in c.op('script_bake').chans()]
 		rows = []
 		for r in range(1, self.tracks.numRows):
@@ -579,9 +581,12 @@ class ArrangementExt:
 		c.op('view/script_layout').cook(force=True)
 		g = c.op('view/glsl_view')
 		sel = self._selUniform(self.Rows())
+		wave = self._waveUniform()
 		for i in range(g.par.vec.sequence.numBlocks):
-			if getattr(g.par, 'vec%dname' % i).eval() == 'uSel':
-				for comp, val in zip('xyz', sel):
+			name = getattr(g.par, 'vec%dname' % i).eval()
+			vals = sel if name == 'uSel' else wave if name == 'uWave' else None
+			if vals is not None:
+				for comp, val in zip('xyzw', vals):
 					getattr(g.par, 'vec%dvalue%s' % (i, comp)).val = val
 		self._fillText()
 
@@ -593,7 +598,7 @@ class ArrangementExt:
 		bright, dim = [['text', 'x', 'y']], [['text', 'x', 'y']]
 		S = self.Scale
 		def add(text, x, ytop, faint=False, clip=False):
-			if clip and ytop < self.HEADER + self.RULER + 6:
+			if clip and ytop < self.Top + 6:
 				return                        # row label scrolled under the header/ruler: hide it
 			(dim if faint else bright).append([text, round(x * S, 1), round((h - ytop) * S, 1)])
 
@@ -618,9 +623,19 @@ class ArrangementExt:
 			add(label, x, self.HEADER + self.RULER / 2, True)
 			b += major
 
+		# waveform row label
+		if self.WaveH:
+			import os
+			name = os.path.splitext(os.path.basename(self.WaveFile()))[0]
+			off = self.AudioOffsetMs()
+			label = name if len(name) <= 22 else name[:21] + '…'
+			if abs(off) >= 0.05:
+				label += '   {:+.1f} ms'.format(off)
+			add(label, 14, self.HEADER + self.RULER + self.WaveH / 2, True)
+
 		# row labels
 		for r in self.Rows():
-			if r['y1'] < self.HEADER + self.RULER or r['y0'] > h:
+			if r['y1'] < self.Top or r['y0'] > h:
 				continue
 			mid = (r['y0'] + r['y1']) / 2
 			if r['type'] == 1:
@@ -688,9 +703,9 @@ class ArrangementExt:
 		"""Vertical lane scroll in px, clamped to the content height."""
 		c = self.ownerComp
 		rows = self.Rows()
-		total = (rows[-1]['y1'] + c.par.Scrolly.eval() - self.HEADER - self.RULER) if rows else 0
+		total = (rows[-1]['y1'] + c.par.Scrolly.eval() - self.Top) if rows else 0
 		_, h = self.ViewSize()
-		maxScroll = max(0.0, total - (h - self.HEADER - self.RULER) + 20)
+		maxScroll = max(0.0, total - (h - self.Top) + 20)
 		c.par.Scrolly = min(max(value, 0.0), maxScroll)
 		if refresh:
 			self.Refresh()
@@ -712,7 +727,7 @@ class ArrangementExt:
 			shift, ctrl, alt = self._modifiers()
 			if x >= self.LEFT and shift:
 				self.Pan(-val * 0.012)                      # Shift + swipe: left / right (trackpads send fractional steps)
-			elif x < self.LEFT and y > self.HEADER + self.RULER:
+			elif x < self.LEFT and y > self.Top:
 				self.ScrollRows(-val * 12)
 			elif x >= self.LEFT:
 				self.Zoom(0.96 ** max(min(val, 8), -8), self._xToBeat(x))
@@ -738,6 +753,8 @@ class ArrangementExt:
 				self._dragPointTo(x, y)
 			elif drag == 'pencil':
 				self._pencilAt(x, y)
+			elif drag == 'offset':
+				self._dragOffsetTo(x)
 			elif drag == 'steps':
 				sp = self._stepPaint
 				cell = self._cellAt(x)
@@ -760,7 +777,12 @@ class ArrangementExt:
 			self._drag = 'pan'
 			self._panStart = (x, y, c.par.Viewstart.eval(), c.par.Scrolly.eval())
 			return
-		if y < self.HEADER + self.RULER:
+		if ctrl and x >= self.LEFT and self.WaveH and self.HEADER + self.RULER <= y < self.Top:
+			# Ctrl + drag in the waveform row: slide the audio against the grid (Audio Offset)
+			self._drag = 'offset'
+			self._offsetStart = (x, self.AudioOffsetMs())
+			return
+		if y < self.Top:                                  # ruler or waveform row: scrub
 			if x >= self.LEFT:
 				self._drag = 'scrub'
 				self.Locate(max(0.0, self._xToBeat(x)), beats=True)
@@ -820,7 +842,7 @@ class ArrangementExt:
 			self._startPointDrag(self._rowFor(row['lane']) or row, beat)
 
 	def _rightClick(self, x, y):
-		hit = self._hit(x, y) if y >= self.HEADER + self.RULER else None
+		hit = self._hit(x, y) if y >= self.Top else None
 		if hit is None:
 			return
 		kind, row = hit[0], hit[1]
@@ -852,7 +874,7 @@ class ArrangementExt:
 	def _button(self, bid):
 		c = self.ownerComp
 		if bid == 'play':
-			c.par.Play = not c.par.Play.eval()
+			self.TogglePlay()
 		elif bid == 'rewind':
 			self.Rewind()
 		elif bid == 'loop':
@@ -1405,3 +1427,131 @@ class ArrangementExt:
 		self._writeLane(lane, tidy)
 		if commit:
 			self._changed()
+
+	# ---------------------------------------------------------------- waveform row
+	#
+	# View page "Waveform Audio": any Audio File In CHOP. Its file is read whole by filein_wave
+	# (WAV / AIFF, any bit depth, channels or rate) and view/script_wave reduces it to one texel per
+	# time slice: r = peak, g = RMS (both normalised to the file's loudest peak). The song is assumed
+	# to start at beat 0 and to match TouchDesigner's tempo.
+
+	WAVE_EXT = ('.wav', '.wave', '.aif', '.aiff')
+	MAX_BINS = 16384     # texture width limit
+
+	def WaveFile(self):
+		"""Path of the Waveform Audio CHOP's file, or '' if none / not a WAV or AIFF."""
+		par = getattr(self.ownerComp.par, 'Waveaudio', None)
+		o = par.eval() if par is not None else None
+		f = getattr(o.par, 'file', None) if o is not None else None
+		path = f.eval() if f is not None else ''
+		return path if path and path.lower().endswith(self.WAVE_EXT) else ''
+
+	def FillWave(self, scriptOp):
+		import numpy as np
+		f = self.ownerComp.op('filein_wave')
+		info = {'bins': 0, 'perBeat': 1.0}
+		arr = None
+		if self.WaveFile() and f is not None and f.numChans and f.numSamples > 1:
+			a = np.abs(f.numpyArray()).max(axis=0)                 # loudest channel per sample
+			perBeatSamples = f.rate * 60.0 / self.Bpm
+			beats = len(a) / perBeatSamples
+			perBeat = max(1, min(128, int(self.MAX_BINS / max(beats, 1e-6))))
+			binLen = perBeatSamples / perBeat
+			nb = max(1, min(self.MAX_BINS, int(np.ceil(len(a) / binLen))))
+			starts = np.minimum((np.arange(nb) * binLen).astype(np.int64), len(a) - 1)
+			peak = np.maximum.reduceat(a, starts)
+			counts = np.diff(np.append(starts, len(a))).clip(min=1)
+			rms = np.sqrt(np.add.reduceat(a * a, starts) / counts)
+			norm = max(float(peak.max()), 1e-9)
+			arr = np.zeros((1, nb, 4), dtype=np.float32)
+			arr[0, :, 0] = peak / norm
+			arr[0, :, 1] = rms / norm
+			arr[0, :, 3] = 1.0
+			info = {'bins': nb, 'perBeat': float(perBeat)}
+		if arr is None:
+			arr = np.zeros((1, 1, 4), dtype=np.float32)
+		changed = scriptOp.fetch('wave', None) != info
+		scriptOp.store('wave', info)
+		scriptOp.copyNumpyArray(arr)
+		if changed:
+			run('args[0].Refresh()', self, delayFrames=1)     # row offsets / uniforms follow the new file
+
+	WAVE_ROW = 48        # waveform row height (px) when shown
+
+	def _waveInfo(self):
+		s = self.ownerComp.op('view/script_wave')
+		return s.fetch('wave', {'bins': 0, 'perBeat': 1.0}) if s is not None else {'bins': 0, 'perBeat': 1.0}
+
+	@property
+	def WaveH(self):
+		"""Height of the waveform row: 0 when there is no waveform or it is hidden."""
+		show = getattr(self.ownerComp.par, 'Showwave', None)
+		if show is None or not show.eval() or not self.WaveFile():
+			return 0
+		return self.WAVE_ROW if self._waveInfo()['bins'] > 0 else 0
+
+	@property
+	def Top(self):
+		"""y where the lane rows start (below the header, ruler and waveform row)."""
+		return self.HEADER + self.RULER + self.WaveH
+
+	def _waveUniform(self):
+		info = self._waveInfo()
+		return (float(self.WaveH), float(info['perBeat']), float(info['bins']),
+				self.AudioOffsetMs() / 1000.0 * self.Bpm / 60.0)      # w: offset in beats
+
+
+	# ---------------------------------------------------------------- transport (Ableton style)
+	#
+	# The start marker is where the playhead was last put (click / drag on the ruler or waveform,
+	# |<, Locate). Play always starts from it, so stop + play returns to the same spot.
+	# Shift+Space instead continues from where playback stopped.
+
+	def StartMarker(self):
+		return float(self.ownerComp.fetch('startMarker', 0.0))
+
+	def TogglePlay(self, resume=False):
+		"""Playing -> stop (the playhead stays put). Stopped -> play from the start marker,
+		or from the current position when resume=True."""
+		c = self.ownerComp
+		if c.par.Play.eval():
+			c.par.Play = False
+		else:
+			if not resume:
+				self.Locate(self.StartMarker(), beats=True)
+			c.par.Play = True
+		self.Refresh()
+
+	# ---------------------------------------------------------------- audio offset
+	#
+	# Audio Offset (ms, View page): where the audio file starts relative to beat 0.
+	# Positive = the audio starts later (silence until then); negative = the audio starts that far
+	# into the file. Used by the waveform row and by AudioSeconds() / AudioPlaying(), which an
+	# Audio File In CHOP's Index / Play parameters can reference.
+
+	def AudioOffsetMs(self):
+		par = getattr(self.ownerComp.par, 'Audiooffset', None)
+		return float(par.eval()) if par is not None else 0.0
+
+	def AudioSeconds(self):
+		"""Position in the audio file (seconds) for the current playhead, never below 0."""
+		secs = float(self.ownerComp.op('null_playhead')['beats']) * 60.0 / self.Bpm
+		return max(0.0, secs - self.AudioOffsetMs() / 1000.0)
+
+	def AudioPlaying(self):
+		"""True while the arrangement plays and the playhead is past the audio's start."""
+		secs = float(self.ownerComp.op('null_playhead')['beats']) * 60.0 / self.Bpm
+		return bool(self.ownerComp.par.Play.eval()) and secs >= self.AudioOffsetMs() / 1000.0
+
+	def _dragOffsetTo(self, x):
+		"""Ctrl + drag in the waveform row: the waveform follows the mouse (Shift: 1/4 speed, fine)."""
+		x0, off0 = self._offsetStart
+		w, _ = self.ViewSize()
+		pxPerBeat = (w - self.LEFT) / max(self.ownerComp.par.Viewlength.eval(), 1e-6)
+		shift = self._modifiers()[0]
+		dBeats = (x - x0) / pxPerBeat * (0.25 if shift else 1.0)
+		ms = round(off0 + dBeats * 60.0 / self.Bpm * 1000.0, 1)
+		self.ownerComp.par.Audiooffset = ms
+		self._status('Audio offset {:+.1f} ms'.format(ms))
+		self.Refresh()
+

@@ -10,6 +10,7 @@
 
 #define TEX_LAYOUT 0
 #define TEX_CURVES 1
+#define TEX_WAVE 2
 
 uniform vec3  uBands;      // header height, ruler height, left column width (px)
 uniform float uRows;       // number of layout rows
@@ -28,6 +29,7 @@ uniform vec3  uBtnSecs;    // timebase switch, SECONDS segment x0, x1, active
 uniform vec3  uSel;        // selected point: layout row, point index; selected lane layout row
 uniform float uScale;      // render pixels per layout pixel (monitor DPI scale)
 uniform float uStep;       // step lane cell size (beats) = snap grid step
+uniform vec4  uWave;       // waveform row: height (px, 0 = hidden), slices per beat, number of slices, audio offset (beats)
 
 out vec4 fragColor;
 
@@ -111,6 +113,39 @@ void main()
 			if (g > 0.0 && y > tickTop) col = mix(col, vec3(0.6), 0.6);
 		}
 		if (y > H + R - 1.0) col = LINE;
+	}
+	else if (y < H + R + uWave.x)
+	{
+		// waveform row: peak outline + brighter RMS core, max over the slices under this pixel
+		col = plot ? vec3(0.085, 0.09, 0.1) : LEFTCOL;
+		float wbeat = beat - uWave.w;              // position in the audio file (beats)
+		if (plot)
+		{
+			float g = Grid(beat, pxPerBeat);
+			col = mix(col, LINE * 1.2, g * 0.6);
+		}
+		if (plot && wbeat >= 0.0)
+		{
+			float sA = max(wbeat - 0.5 / pxPerBeat, 0.0) * uWave.y;
+			float sB = (wbeat + 0.5 / pxPerBeat) * uWave.y;
+			float pk = 0.0, rm = 0.0;
+			int n = int(clamp(ceil(sB - sA), 1.0, 64.0));
+			float stepS = max((sB - sA) / float(n), 1e-4);
+			for (int i = 0; i < n; i++)
+			{
+				float si = sA + (float(i) + 0.5) * stepS;
+				if (si >= uWave.z) break;
+				vec4 w = texelFetch(sTD2DInputs[TEX_WAVE], ivec2(int(si), 0), 0);
+				pk = max(pk, w.r);
+				rm = max(rm, w.g);
+			}
+			float mid = H + R + uWave.x * 0.5;
+			float halfH = uWave.x * 0.5 - 3.0;
+			float d = abs(y - mid);
+			if (d <= max(pk * halfH, 0.5)) col = vec3(0.42, 0.45, 0.5);
+			if (d <= rm * halfH) col = vec3(0.72, 0.76, 0.82);
+		}
+		if (y > H + R + uWave.x - 1.0) col = LINE;
 	}
 	else
 	{
